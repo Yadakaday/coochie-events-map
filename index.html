@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Coochie Island Events Map</title>
 <meta name="description" content="Map of homes and gardens taking part in Coochiemudlo Island events.">
@@ -107,6 +108,9 @@
 <script>
 /* ---- Settings: change these two links to the sheet's "Publish to web" CSV links ---- */
 var CONFIG = {
+  /* The sheet's public data link (Apps Script web app: shown events + Public places only).
+     If blank, the two CSV links below are used instead. */
+  dataUrl: 'https://script.google.com/macros/s/AKfycbwqvVV-gwBq5LVHwMdh98F6TjAK3fTUt-OU2CcjZtZY2HYo4QhUl3xgrD6FZNbeWwtO/exec',
   /* The "Events" and "Public places" tabs of the Island Events Map sheet, published to the web as CSV */
   eventsCsv: 'https://docs.google.com/spreadsheets/d/e/2PACX-1vT-WkPeiy_m0vvzPYImg1qoqcnzxs37WdbW58Gkcq8Sfvxv9KN8-DMp1Cw6GZiaGi3rbLt5SiZEEDTx/pub?gid=786997045&single=true&output=csv',
   placesCsv: 'https://docs.google.com/spreadsheets/d/e/2PACX-1vT-WkPeiy_m0vvzPYImg1qoqcnzxs37WdbW58Gkcq8Sfvxv9KN8-DMp1Cw6GZiaGi3rbLt5SiZEEDTx/pub?gid=1954204854&single=true&output=csv',
@@ -219,8 +223,10 @@ function yes(s) { return /^(yes|y|true|1)$/i.test((s || '').trim()); }
 
 /* ---- Map ---- */
 var map = L.map('map', { scrollWheelZoom: true, tap: true }).setView(CONFIG.centre, CONFIG.zoom);
+/* OpenStreetMap blocks tile requests with no Referer. Website builders (GoDaddy) embed
+   pages in frames that strip it, so ask for the page's origin to be sent explicitly. */
 L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-  maxZoom: 19,
+  maxZoom: 19, referrerPolicy: 'strict-origin-when-cross-origin',
   attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
 }).addTo(map);
 var layer = L.layerGroup().addTo(map);
@@ -261,7 +267,30 @@ function loadCsv(url) {
   }).then(parseCsv);
 }
 
-Promise.all([loadCsv(CONFIG.eventsCsv), loadCsv(CONFIG.placesCsv)]).then(function (res) {
+/* The sheet's public data link, loaded with a <script> tag so it also works inside
+   sandboxed embeds. Keys are lower-cased to match the CSV reader. */
+function loadJsonp(url) {
+  return new Promise(function (resolve, reject) {
+    var name = 'islandMapData' + Date.now(), s = document.createElement('script');
+    var done = function () { delete window[name]; s.remove(); clearTimeout(t); };
+    var t = setTimeout(function () { done(); reject(new Error('Timed out loading ' + url)); }, 20000);
+    window[name] = function (data) {
+      done();
+      var low = function (rows) {
+        return (rows || []).map(function (r) {
+          var o = {}; Object.keys(r).forEach(function (k) { o[k.trim().toLowerCase()] = String(r[k]).trim(); }); return o;
+        });
+      };
+      resolve([low(data.events), low(data.places)]);
+    };
+    s.onerror = function () { done(); reject(new Error('Could not load ' + url)); };
+    s.src = url + (url.indexOf('?') < 0 ? '?' : '&') + 'callback=' + name;
+    document.head.appendChild(s);
+  });
+}
+
+(CONFIG.dataUrl ? loadJsonp(CONFIG.dataUrl)
+  : Promise.all([loadCsv(CONFIG.eventsCsv), loadCsv(CONFIG.placesCsv)])).then(function (res) {
   state.events = res[0].map(function (e) {
     return {
       id: (e['event id'] || '').toLowerCase(), name: e['name'] || '',
