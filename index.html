@@ -1,0 +1,417 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Coochie Island Events Map</title>
+<meta name="description" content="Map of homes and gardens taking part in Coochiemudlo Island events.">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+  integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+<style>
+  :root {
+    --bg: #f7f5f0; --panel: #ffffff; --text: #1d2327; --muted: #5f6b73;
+    --line: #e2ded5; --accent: #1f6f8b; --hover: #f1eee6;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    background: var(--bg); color: var(--text);
+    font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    display: flex; flex-direction: column; min-height: 100dvh;
+  }
+  header { padding: 12px 16px 10px; background: var(--panel); border-bottom: 1px solid var(--line); }
+  header h1 { margin: 0; font-size: 1.15rem; display: flex; align-items: center; gap: 8px; }
+  header .when { color: var(--muted); font-size: .9rem; margin-top: 2px; }
+  header .desc { margin: 4px 0 0; font-size: .92rem; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .chips:empty { display: none; }
+  .chip {
+    border: 1px solid var(--line); background: var(--bg); color: var(--text);
+    border-radius: 999px; padding: 4px 12px; font: inherit; font-size: .88rem; cursor: pointer;
+  }
+  .chip[aria-pressed="true"] { background: var(--c, var(--accent)); border-color: var(--c, var(--accent)); color: #fff; }
+  .nominate {
+    display: inline-block; margin-top: 8px; padding: 5px 12px; border-radius: 6px;
+    background: var(--accent); color: #fff; text-decoration: none; font-size: .88rem; font-weight: 600;
+  }
+  .nominate[hidden] { display: none; }
+  main { flex: 1; display: grid; grid-template-columns: 1fr 340px; min-height: 0; }
+  #map { min-height: 300px; height: 100%; background: #dfe9ee; }
+  aside { background: var(--panel); border-left: 1px solid var(--line); overflow-y: auto; }
+  aside h2 { font-size: .8rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 14px 16px 6px; }
+  ol.places { list-style: none; margin: 0; padding: 0 0 12px; }
+  ol.places button {
+    width: 100%; display: flex; align-items: center; gap: 10px; text-align: left;
+    padding: 9px 16px; border: 0; background: none; font: inherit; color: inherit; cursor: pointer;
+  }
+  ol.places button:hover, ol.places button:focus-visible { background: var(--hover); outline: none; }
+  ol.places button.active { background: var(--hover); }
+  ol.places .num {
+    flex: none; width: 28px; height: 28px; border-radius: 50%; color: #fff; font-weight: 700;
+    display: grid; place-items: center; font-size: .85rem; background: var(--c);
+  }
+  ol.places .num.shape { background: none; border-radius: 0; width: 28px; height: 34px; }
+  ol.places .num.shape svg { width: 28px; height: 34px; }
+  ol.places .addr { font-weight: 600; }
+  ol.places .note { display: block; color: var(--muted); font-size: .85rem; font-weight: 400; }
+  .message { padding: 14px 16px; color: var(--muted); }
+  .message a { color: var(--accent); }
+  .upcoming { margin: 0; padding: 0 16px 14px 34px; }
+  .upcoming li { margin: 3px 0; }
+  .upcoming a { color: var(--accent); }
+  footer { font-size: .75rem; color: var(--muted); padding: 6px 16px; background: var(--panel); border-top: 1px solid var(--line); }
+
+  /* Map pins */
+  .pin { position: relative; width: 34px; height: 34px; }
+  .pin .dot {
+    width: 30px; height: 30px; margin: 2px; border-radius: 50%; background: var(--c);
+    color: #fff; font-weight: 700; font-size: 14px; display: grid; place-items: center;
+    border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.45);
+  }
+  .pin .emo { position: absolute; top: -9px; right: -9px; font-size: 16px; line-height: 1; filter: drop-shadow(0 1px 1px rgba(0,0,0,.4)); }
+  .pin.shaped { width: auto; height: auto; filter: drop-shadow(0 1px 2px rgba(0,0,0,.5)); transform-origin: 50% 60%; transition: transform .15s; }
+  .pin.shaped svg { display: block; }
+  .pin.shaped.active { transform: scale(1.3); filter: drop-shadow(0 0 6px #ffd54a) drop-shadow(0 1px 2px rgba(0,0,0,.5)); }
+  @media (prefers-reduced-motion: no-preference) {
+    .pin.shaped.active { animation: twinkle 1.6s ease-in-out infinite; }
+    @keyframes twinkle { 50% { filter: drop-shadow(0 0 12px #ffe680) drop-shadow(0 1px 2px rgba(0,0,0,.5)); } }
+  }
+  .pin.active .dot { transform: scale(1.25); box-shadow: 0 0 0 4px rgba(255,255,255,.7), 0 1px 6px rgba(0,0,0,.5); }
+  .leaflet-popup-content { margin: 10px 14px; font-size: 14px; }
+  .leaflet-popup-content .note { color: var(--muted); }
+
+  @media (max-width: 760px) {
+    html, body { height: auto; }
+    main { display: block; flex: none; }
+    #map { height: 58vh; height: 58dvh; }
+    aside { border-left: 0; border-top: 1px solid var(--line); overflow: visible; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title">Coochie Island Events</h1>
+  <div class="when" id="when"></div>
+  <p class="desc" id="desc" hidden></p>
+  <div class="chips" id="chips"></div>
+  <a class="nominate" id="nominate" target="_blank" rel="noopener" hidden>➕ Add your place to the map</a>
+</header>
+<main>
+  <div id="map" role="region" aria-label="Island map"></div>
+  <aside id="side"><div class="message">Loading…</div></aside>
+</main>
+<footer>Coochiemudlo Island Progress Association. Map data © OpenStreetMap contributors.</footer>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+  integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+<script>
+/* ---- Settings: change these two links to the sheet's "Publish to web" CSV links ---- */
+var CONFIG = {
+  /* The "Events" and "Public places" tabs of the Island Events Map sheet, published to the web as CSV */
+  eventsCsv: 'https://docs.google.com/spreadsheets/d/e/2PACX-1vT-WkPeiy_m0vvzPYImg1qoqcnzxs37WdbW58Gkcq8Sfvxv9KN8-DMp1Cw6GZiaGi3rbLt5SiZEEDTx/pub?gid=786997045&single=true&output=csv',
+  placesCsv: 'https://docs.google.com/spreadsheets/d/e/2PACX-1vT-WkPeiy_m0vvzPYImg1qoqcnzxs37WdbW58Gkcq8Sfvxv9KN8-DMp1Cw6GZiaGi3rbLt5SiZEEDTx/pub?gid=1954204854&single=true&output=csv',
+  nominateUrl: '',   /* the nomination form's link; blank hides "Add your place" */
+  centre: [-27.5700, 153.3345],
+  zoom: 15,
+  timeZone: 'Australia/Brisbane'
+};
+
+var ICON_NAMES = {
+  pumpkin: '🎃', halloween: '🎃', ghost: '👻', tree: '🎄', christmas: '🎄', lights: '✨',
+  bauble: '🎄', xmastree: '🎄',
+  star: '⭐', flower: '🌸', garden: '🌻', carrot: '🥕', vegetable: '🥕', apple: '🍎',
+  art: '🎨', palette: '🎨', music: '🎵', house: '🏠', pin: '📍'
+};
+
+/* Drawn pins for some icon names: the number sits on the shape, in the event's colour.
+   size = [width, height], anchor = the point on the map. */
+var SHAPES = {
+  bauble: {
+    size: [40, 48], anchor: [20, 28],
+    svg: function (c, n) {
+      return '<svg viewBox="0 0 40 48" width="40" height="48" aria-hidden="true">' +
+        '<circle cx="20" cy="4.5" r="3" fill="none" stroke="#c9a227" stroke-width="2"/>' +
+        '<rect x="14" y="7" width="12" height="6" rx="1.5" fill="#e0b84a" stroke="#a8841f" stroke-width="1"/>' +
+        '<circle cx="20" cy="29" r="17" fill="' + c + '" stroke="#fff" stroke-width="2"/>' +
+        '<path d="M5 26 Q20 33 35 26" fill="none" stroke="#fff" stroke-opacity=".45" stroke-width="2"/>' +
+        '<ellipse cx="13" cy="21" rx="3.5" ry="6" fill="#fff" fill-opacity=".35" transform="rotate(30 13 21)"/>' +
+        '<text x="20" y="35" text-anchor="middle" font-size="15" font-weight="700" fill="#fff" ' +
+        'font-family="system-ui,sans-serif">' + n + '</text></svg>';
+    }
+  },
+  xmastree: {
+    size: [46, 57], anchor: [23, 56],
+    svg: function (c, n) {
+      return '<svg viewBox="0 0 40 50" width="46" height="57" aria-hidden="true">' +
+        '<path d="M20 2 l2.3 4.7 5.2.7-3.8 3.6.9 5.1-4.6-2.4-4.6 2.4.9-5.1-3.8-3.6 5.2-.7z" fill="#f5c542" stroke="#b8860b" stroke-width=".8"/>' +
+        '<path d="M20 11 L31 24 H26 L36 37 H23 V42 H17 V37 H4 L14 24 H9 Z" fill="' + c + '" stroke="#fff" stroke-width="2" stroke-linejoin="round"/>' +
+        '<rect x="17" y="42" width="6" height="7" fill="#7a4a21" stroke="#fff" stroke-width="1.5"/>' +
+        '<circle cx="15" cy="21" r="1.6" fill="#ffd54a"/><circle cx="25" cy="27" r="1.6" fill="#ff6b6b"/>' +
+        '<circle cx="12" cy="33" r="1.6" fill="#74c0fc"/><circle cx="21" cy="32" r="1.6" fill="#ffd54a"/>' +
+        '<circle cx="29" cy="34" r="1.6" fill="#ff6b6b"/><circle cx="18" cy="26" r="1.4" fill="#fff"/></svg>';
+    },
+    numbered: false   /* pins and list show the tree, not a number */
+  }
+};
+
+/* ---- Small helpers ---- */
+function parseCsv(text) {
+  var rows = [], row = [], field = '', q = false, i, c;
+  text = text.replace(/^﻿/, '');
+  for (i = 0; i < text.length; i++) {
+    c = text[i];
+    if (q) {
+      if (c === '"') { if (text[i + 1] === '"') { field += '"'; i++; } else { q = false; } }
+      else { field += c; }
+    } else if (c === '"') { q = true; }
+    else if (c === ',') { row.push(field); field = ''; }
+    else if (c === '\n' || c === '\r') {
+      if (c === '\r' && text[i + 1] === '\n') i++;
+      row.push(field); rows.push(row); row = []; field = '';
+    } else { field += c; }
+  }
+  if (field !== '' || row.length) { row.push(field); rows.push(row); }
+  var head = (rows.shift() || []).map(function (h) { return h.trim().toLowerCase(); });
+  return rows.filter(function (r) { return r.some(function (v) { return v.trim() !== ''; }); })
+    .map(function (r) {
+      var o = {};
+      head.forEach(function (h, k) { o[h] = (r[k] || '').trim(); });
+      return o;
+    });
+}
+
+/* Accepts 2026-10-31 or 31/10/2026; returns "2026-10-31" or "" */
+function isoDate(s) {
+  s = (s || '').trim();
+  var m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+  if (m) return m[1] + '-' + pad(m[2]) + '-' + pad(m[3]);
+  m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  if (m) return m[3] + '-' + pad(m[2]) + '-' + pad(m[1]);
+  return '';
+}
+function pad(n) { return ('0' + n).slice(-2); }
+
+function todayIso() {
+  var parts = new Intl.DateTimeFormat('en-CA', { timeZone: CONFIG.timeZone, year: 'numeric', month: '2-digit', day: '2-digit' })
+    .formatToParts(new Date());
+  var get = function (t) { return parts.filter(function (p) { return p.type === t; })[0].value; };
+  return get('year') + '-' + get('month') + '-' + get('day');
+}
+
+function niceDate(iso) {
+  var d = new Date(iso + 'T12:00:00');
+  return d.toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+}
+function niceRange(a, b) { return a === b ? niceDate(a) : niceDate(a) + ' to ' + niceDate(b); }
+
+function esc(s) {
+  return String(s).replace(/[&<>"']/g, function (c) {
+    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+  });
+}
+function safeColour(c) { return c && CSS.supports('color', c) ? c : '#1f6f8b'; }
+function iconFor(s) {
+  s = (s || '').trim();
+  if (!s) return '📍';
+  return ICON_NAMES[s.toLowerCase()] || s;
+}
+function yes(s) { return /^(yes|y|true|1)$/i.test((s || '').trim()); }
+
+/* ---- Map ---- */
+var map = L.map('map', { scrollWheelZoom: true, tap: true }).setView(CONFIG.centre, CONFIG.zoom);
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  maxZoom: 19,
+  attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+}).addTo(map);
+var layer = L.layerGroup().addTo(map);
+var markers = {};
+
+var params = new URLSearchParams(location.search);
+var today = isoDate(params.get('date') || '') || todayIso();
+var wanted = (params.get('event') || '').trim().toLowerCase();
+
+var state = { events: [], places: [], shown: [], current: null };
+
+if (/^https:/.test(CONFIG.nominateUrl)) {
+  var nom = document.getElementById('nominate');
+  nom.href = CONFIG.nominateUrl; nom.hidden = false;
+}
+
+/* ?pick=1 : tap the map to read a position for fixing a pin in the sheet */
+if (params.has('pick')) {
+  map.on('click', function (e) {
+    var lat = e.latlng.lat.toFixed(6), lng = e.latlng.lng.toFixed(6);
+    var box = document.createElement('div');
+    box.innerHTML = 'Lat <strong>' + lat + '</strong><br>Lng <strong>' + lng + '</strong><br>' +
+      '<button type="button" style="margin-top:6px">Copy for the sheet</button>';
+    box.querySelector('button').onclick = function () {
+      var b = this;
+      /* A tab between the two numbers makes them fill Lat and Lng when pasted into the Lat cell */
+      navigator.clipboard.writeText(lat + '\t' + lng).then(function () { b.textContent = 'Copied'; },
+        function () { b.textContent = 'Copy failed: select the numbers instead'; });
+    };
+    L.popup().setLatLng(e.latlng).setContent(box).openOn(map);
+  });
+}
+
+function loadCsv(url) {
+  return fetch(url, { cache: 'no-store' }).then(function (r) {
+    if (!r.ok) throw new Error('Could not load ' + url + ' (' + r.status + ')');
+    return r.text();
+  }).then(parseCsv);
+}
+
+Promise.all([loadCsv(CONFIG.eventsCsv), loadCsv(CONFIG.placesCsv)]).then(function (res) {
+  state.events = res[0].map(function (e) {
+    return {
+      id: (e['event id'] || '').toLowerCase(), name: e['name'] || '',
+      start: isoDate(e['start date']), end: isoDate(e['end date']) || isoDate(e['start date']),
+      icon: iconFor(e['icon']), shape: SHAPES[(e['icon'] || '').trim().toLowerCase()] || null,
+      colour: safeColour(e['colour']),
+      desc: e['description'] || '', show: yes(e['show'])
+    };
+  }).filter(function (e) { return e.id && e.show && e.start; });
+
+  state.places = res[1].map(function (p) {
+    return {
+      event: (p['event id'] || '').toLowerCase(), no: p['no.'] || p['no'] || '',
+      addr: p['short address'] || '', note: p['note'] || '',
+      lat: parseFloat(p['lat']), lng: parseFloat(p['lng'])
+    };
+  });
+
+  if (wanted) {
+    state.shown = state.events.filter(function (e) { return e.id === wanted; });
+  } else {
+    state.shown = state.events.filter(function (e) { return e.start <= today && today <= e.end; });
+  }
+  state.shown.sort(function (a, b) { return a.start < b.start ? -1 : 1; });
+
+  if (state.shown.length) { drawChips(); showEvent(state.shown[0]); }
+  else { showNothing(); }
+}).catch(function (err) {
+  document.getElementById('side').innerHTML = '<div class="message">Sorry, the event list could not be loaded. Please try again later.</div>';
+  console.error(err);
+});
+
+function drawChips() {
+  var box = document.getElementById('chips');
+  box.innerHTML = '';
+  if (state.shown.length < 2) return;
+  state.shown.forEach(function (e) {
+    var b = document.createElement('button');
+    b.className = 'chip';
+    b.style.setProperty('--c', e.colour);
+    b.textContent = e.icon + ' ' + e.name;
+    b.setAttribute('aria-pressed', 'false');
+    b.onclick = function () { showEvent(e); };
+    b.dataset.id = e.id;
+    box.appendChild(b);
+  });
+}
+
+function showEvent(ev) {
+  state.current = ev;
+  document.querySelectorAll('.chip').forEach(function (c) {
+    c.setAttribute('aria-pressed', c.dataset.id === ev.id ? 'true' : 'false');
+  });
+  document.getElementById('title').textContent = ev.icon + ' ' + ev.name;
+  document.title = ev.name + ' map, Coochiemudlo Island';
+  document.getElementById('when').textContent = niceRange(ev.start, ev.end);
+  var d = document.getElementById('desc');
+  d.textContent = ev.desc; d.hidden = !ev.desc;
+
+  var list = state.places.filter(function (p) { return p.event === ev.id; })
+    .sort(function (a, b) { return (parseFloat(a.no) || 0) - (parseFloat(b.no) || 0); });
+
+  layer.clearLayers(); markers = {};
+  var pts = [];
+  var numbered = !(ev.shape && ev.shape.numbered === false);
+  list.forEach(function (p, i) {
+    if (!p.no) p.no = String(i + 1);
+    if (isNaN(p.lat) || isNaN(p.lng)) return;
+    var icon = ev.shape ? L.divIcon({
+      className: '', iconSize: ev.shape.size, iconAnchor: ev.shape.anchor,
+      popupAnchor: [0, -ev.shape.anchor[1] + 4],
+      html: '<div class="pin shaped">' + ev.shape.svg(esc(ev.colour), esc(p.no)) + '</div>'
+    }) : L.divIcon({
+      className: '', iconSize: [34, 34], iconAnchor: [17, 17], popupAnchor: [0, -16],
+      html: '<div class="pin" style="--c:' + esc(ev.colour) + '"><div class="dot">' + esc(p.no) +
+            '</div><span class="emo">' + esc(ev.icon) + '</span></div>'
+    });
+    var label = numbered ? p.no + '. ' + p.addr : p.addr;
+    var m = L.marker([p.lat, p.lng], { icon: icon, title: label, riseOnHover: true })
+      .bindPopup('<strong>' + esc(label) + '</strong>' +
+                 (p.note ? '<br><span class="note">' + esc(p.note) + '</span>' : ''))
+      .on('click', function () { highlight(p.no, false); })
+      .addTo(layer);
+    markers[p.no] = m;
+    pts.push([p.lat, p.lng]);
+  });
+  map.invalidateSize();
+  if (pts.length > 1) map.fitBounds(pts, { padding: [40, 40], maxZoom: 17 });
+  else if (pts.length === 1) map.setView(pts[0], 17);
+  else map.setView(CONFIG.centre, CONFIG.zoom);
+
+  var side = document.getElementById('side');
+  if (!list.length) {
+    side.innerHTML = '<div class="message">No places have been added for this event yet.</div>';
+    return;
+  }
+  var html = '<h2>' + list.length + (list.length === 1 ? ' place' : ' places') + '</h2><ol class="places">';
+  list.forEach(function (p) {
+    var mapped = !isNaN(p.lat) && !isNaN(p.lng);
+    html += '<li><button type="button" data-no="' + esc(p.no) + '"' + (mapped ? '' : ' disabled') + '>' +
+      (numbered ? '<span class="num" style="--c:' + esc(ev.colour) + '">' + esc(p.no) + '</span>'
+                : '<span class="num shape">' + ev.shape.svg(esc(ev.colour), '') + '</span>') +
+      '<span><span class="addr">' + esc(p.addr) + '</span>' +
+      (p.note ? '<span class="note">' + esc(p.note) + '</span>' : '') +
+      (mapped ? '' : '<span class="note">Not on the map yet</span>') +
+      '</span></button></li>';
+  });
+  side.innerHTML = html + '</ol>';
+  side.querySelectorAll('button[data-no]').forEach(function (b) {
+    b.onclick = function () { highlight(b.dataset.no, true); };
+  });
+}
+
+function highlight(no, fromList) {
+  document.querySelectorAll('ol.places button').forEach(function (b) {
+    b.classList.toggle('active', b.dataset.no === no);
+  });
+  document.querySelectorAll('.pin.active').forEach(function (p) { p.classList.remove('active'); });
+  var m = markers[no];
+  if (!m) return;
+  var el = m.getElement() && m.getElement().querySelector('.pin');
+  if (el) el.classList.add('active');
+  if (fromList) {
+    map.setView(m.getLatLng(), 18, { animate: false });
+    m.openPopup();
+    if (window.matchMedia('(max-width: 760px)').matches) {
+      document.getElementById('map').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  } else {
+    var b = document.querySelector('ol.places button[data-no="' + CSS.escape(no) + '"]');
+    if (b && !window.matchMedia('(max-width: 760px)').matches) b.scrollIntoView({ block: 'nearest' });
+  }
+}
+
+function showNothing() {
+  document.getElementById('title').textContent = '📍 Coochie Island Events';
+  document.getElementById('when').textContent = wanted ? '' : niceDate(today);
+  var up = state.events.filter(function (e) { return e.start > today; })
+    .sort(function (a, b) { return a.start < b.start ? -1 : 1; }).slice(0, 4);
+  var html = '<div class="message">' + (wanted ? 'That event is not on the map.' : 'No island events on the map today.') + '</div>';
+  if (up.length) {
+    html += '<h2>Coming up</h2><ul class="upcoming">';
+    up.forEach(function (e) {
+      html += '<li><a href="?event=' + encodeURIComponent(e.id) + '">' + esc(e.icon + ' ' + e.name) + '</a>, ' +
+        esc(niceRange(e.start, e.end)) + '</li>';
+    });
+    html += '</ul>';
+  }
+  document.getElementById('side').innerHTML = html;
+}
+</script>
+</body>
+</html>
