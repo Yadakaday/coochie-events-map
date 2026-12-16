@@ -223,12 +223,21 @@ function yes(s) { return /^(yes|y|true|1)$/i.test((s || '').trim()); }
 
 /* ---- Map ---- */
 var map = L.map('map', { scrollWheelZoom: true, tap: true }).setView(CONFIG.centre, CONFIG.zoom);
-/* OpenStreetMap blocks tile requests with no Referer. Website builders (GoDaddy) embed
-   pages in frames that strip it, so ask for the page's origin to be sent explicitly. */
-L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-  maxZoom: 19, referrerPolicy: 'strict-origin-when-cross-origin',
-  attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-}).addTo(map);
+/* OpenStreetMap blocks tile requests with no Referer. Website builders (GoDaddy) put
+   embeds in a sandbox that gives the page no origin, so no Referer can be sent; there,
+   use Esri's street map, which does not need one. */
+var sandboxed = window.origin === 'null';
+if (sandboxed) {
+  L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', {
+    maxZoom: 19,
+    attribution: 'Tiles &copy; Esri &mdash; Esri, HERE, Garmin, &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+  }).addTo(map);
+} else {
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19, referrerPolicy: 'strict-origin-when-cross-origin',
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+  }).addTo(map);
+}
 var layer = L.layerGroup().addTo(map);
 var markers = {};
 
