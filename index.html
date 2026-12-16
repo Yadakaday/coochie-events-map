@@ -239,6 +239,25 @@ if (sandboxed) {
   }).addTo(map);
 }
 var layer = L.layerGroup().addTo(map);
+
+/* Fit the view to the pins. Website builders often load the frame before giving it its
+   real size, so re-fit whenever the map's box changes, until the visitor moves the map. */
+var fitPts = [], userMoved = false, fitting = false;
+function fitToPins() {
+  map.invalidateSize();
+  var el = document.getElementById('map');
+  if (el.clientWidth < 50 || el.clientHeight < 50) return;   /* not laid out yet */
+  fitting = true;
+  if (fitPts.length > 1) map.fitBounds(fitPts, { padding: [30, 30], maxZoom: 17, animate: false });
+  else if (fitPts.length === 1) map.setView(fitPts[0], 17, { animate: false });
+  else map.setView(CONFIG.centre, CONFIG.zoom, { animate: false });
+  fitting = false;
+}
+map.on('dragstart zoomstart', function () { if (!fitting) userMoved = true; });
+if (window.ResizeObserver) {
+  new ResizeObserver(function () { if (!userMoved) fitToPins(); }).observe(document.getElementById('map'));
+}
+window.addEventListener('load', function () { if (!userMoved) fitToPins(); });
 var markers = {};
 
 var params = new URLSearchParams(location.search);
@@ -386,10 +405,9 @@ function showEvent(ev) {
     markers[p.no] = m;
     pts.push([p.lat, p.lng]);
   });
-  map.invalidateSize();
-  if (pts.length > 1) map.fitBounds(pts, { padding: [40, 40], maxZoom: 17 });
-  else if (pts.length === 1) map.setView(pts[0], 17);
-  else map.setView(CONFIG.centre, CONFIG.zoom);
+  fitPts = pts;
+  userMoved = false;
+  fitToPins();
 
   var side = document.getElementById('side');
   if (!list.length) {
